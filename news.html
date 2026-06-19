@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kilas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#fafaf9;--surface:#fff;--border:#e5e5e5;--border-l:#f0eeec;--text:#1c1917;--text-2:#57534e;--text-3:#a8a29e;--accent:#dc2626;--accent-bg:#fef2f2}
+@media(prefers-color-scheme:dark){:root{--bg:#0c0a09;--surface:#1c1917;--border:#292524;--border-l:#1c1917;--text:#fafaf9;--text-2:#a8a29e;--text-3:#78716c;--accent-bg:#1a0a0a}}
+html{font-size:15px}
+body{font-family:'IBM Plex Sans',-apple-system,sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
+
+/* ─── HEADER ─── */
+.hd{border-bottom:1px solid var(--border);padding:12px 20px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--bg);z-index:10}
+.hd h1{font-size:18px;font-weight:700;letter-spacing:-0.5px}
+.hd h1 i{font-style:italic;font-weight:300;color:var(--accent)}
+.hd-r{display:flex;align-items:center;gap:10px}
+.ts{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text-3)}
+.btn{font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:500;padding:4px 10px;border:1px solid var(--border);background:var(--surface);color:var(--text-2);border-radius:3px;cursor:pointer}
+.btn:hover{border-color:var(--text-3);color:var(--text)}
+.btn.on{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
+
+/* ─── FEED ─── */
+.feed{max-width:680px;margin:0 auto;padding:0 20px 60px}
+.item{border-bottom:1px solid var(--border);cursor:pointer;padding:14px 0}
+.item:hover .item-t{color:var(--accent)}
+.item-t{font-size:15px;font-weight:600;line-height:1.4;transition:color .15s}
+.item-m{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text-3);margin-top:4px}
+
+/* ─── READER ─── */
+.reader{display:none;max-width:680px;margin:0 auto;padding:0 20px 60px}
+.reader.on{display:block}
+.reader-back{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--accent);cursor:pointer;padding:16px 0;display:inline-block}
+.reader-back:hover{text-decoration:underline}
+.reader-h{padding:0 0 20px;border-bottom:1px solid var(--border);margin-bottom:20px}
+.reader-t{font-size:22px;font-weight:700;line-height:1.3;margin-bottom:8px}
+.reader-m{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text-3)}
+.reader-b{font-size:15px;line-height:1.8;color:var(--text)}
+.reader-b p{margin-bottom:16px}
+.reader-b img{max-width:100%;height:auto;border-radius:4px;margin:12px 0}
+.reader-b h2,.reader-b h3{margin:20px 0 8px;font-weight:600}
+.reader-b a{color:var(--accent)}
+.reader-b blockquote{border-left:3px solid var(--border);padding-left:16px;color:var(--text-2);margin:16px 0}
+.reader-b ul,.reader-b ol{margin:8px 0 16px;padding-left:24px}
+.reader-b li{margin-bottom:4px}
+.read-link{display:inline-block;margin-top:20px;font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--accent);text-decoration:none;border:1px solid var(--accent);padding:6px 14px;border-radius:3px}
+.read-link:hover{background:var(--accent);color:#fff}
+
+/* ─── HIDDEN ─── */
+.h{display:none!important}
+
+/* ─── SKELETON ─── */
+.skel{padding:14px 0;border-bottom:1px solid var(--border)}
+.skel-l{height:10px;border-radius:2px;background:var(--border);animation:p 1.5s ease infinite}
+@keyframes p{0%,100%{opacity:.4}50%{opacity:.7}}
+.skel-w80{width:80%}.skel-w60{width:60%}.skel-w40{width:40%}
+</style>
+</head>
+<body>
+
+<header class="hd">
+  <h1>K<i>i</i>las</h1>
+  <div class="hd-r">
+    <span class="ts" id="ts">—</span>
+    <button class="btn" id="rBtn" onclick="loadAll()">↻</button>
+  </div>
+</header>
+
+<main class="feed" id="feed"></main>
+<main class="reader h" id="reader"></main>
+
+<script>
+const R='https://api.rss2json.com/v1/api.json?rss_url=';
+const F={
+  i:[{n:'CNN Nasional',u:'https://www.cnnindonesia.com/nasional/rss'},{n:'CNN Ekonomi',u:'https://www.cnnindonesia.com/ekonomi/rss'},{n:'CNN Internasional',u:'https://www.cnnindonesia.com/internasional/rss'},{n:'CNBC',u:'https://www.cnbcindonesia.com/rss'}],
+  w:[{n:'BBC World',u:'https://feeds.bbci.co.uk/news/world/rss.xml'},{n:'Reuters',u:'https://www.reutersagency.com/feed/'}],
+  t:[{n:'TechCrunch',u:'https://techcrunch.com/feed/'},{n:'The Verge',u:'https://www.theverge.com/rss/index.xml'},{n:'Ars Technica',u:'https://feeds.arstechnica.com/arstechnica/index'}]
+};
+
+let A=[];
+
+function esc(s){if(!s)return'';const d=document.createElement('div');d.textContent=s;return d.innerHTML}
+function ago(d){const s=(Date.now()-new Date(d))/1000;if(s<60)return'baru';if(s<3600)return Math.floor(s/60)+'m';if(s<86400)return Math.floor(s/3600)+'j';return Math.floor(s/86400)+'h'}
+function img(h){const m=(h||'').match(/<img[^>]+src="([^"]+)"/);if(!m)return null;const t=document.createElement('textarea');t.innerHTML=m[1];return t.value}
+
+async function fetchFeed(f,k){
+  try{const r=await fetch(R+encodeURIComponent(f.u));const d=await r.json();if(d.status!=='ok')return[];
+  return(d.items||[]).map(i=>({t:i.title,d:i.description?i.description.replace(/<[^>]+>/g,'').trim().slice(0,200):'',l:i.link,p:new Date(i.pubDate),s:f.n,c:k,i:img(i.content||i.description||''),body:i.content||i.description||''}));
+  }catch{return[]}
+}
+
+function renderFeed(){
+  const el=document.getElementById('feed');
+  if(!A.length){el.innerHTML='<p style="padding:40px 0;color:var(--text-3);text-align:center">Loading...</p>';return;}
+  el.innerHTML=A.map((a,i)=>`
+    <div class="item" onclick="openArticle(${i})">
+      <div class="item-t">${esc(a.t)}</div>
+      <div class="item-m">${esc(a.s)} · ${ago(a.p)}</div>
+    </div>
+  `).join('');
+}
+
+function openArticle(i){
+  const a=A[i];
+  const el=document.getElementById('reader');
+  const feed=document.getElementById('feed');
+  el.classList.add('on');
+  el.classList.remove('h');
+  feed.classList.add('h');
+  window.scrollTo(0,0);
+  el.innerHTML=`
+    <span class="reader-back" onclick="closeReader()">← back</span>
+    <div class="reader-h">
+      <div class="reader-t">${esc(a.t)}</div>
+      <div class="reader-m">${esc(a.s)} · ${a.p.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'})} · ${ago(a.p)}</div>
+    </div>
+    <div class="reader-b">${a.body}</div>
+    <a href="${esc(a.l)}" target="_blank" rel="noopener" class="read-link">Original article →</a>
+  `;
+}
+
+function closeReader(){
+  document.getElementById('reader').classList.remove('on');
+  document.getElementById('reader').classList.add('h');
+  document.getElementById('feed').classList.remove('h');
+}
+
+async function loadAll(){
+  const btn=document.getElementById('rBtn');
+  btn.classList.add('loading');
+  const all=[...F.i.map(f=>({...f,c:'i'})),...F.w.map(f=>({...f,c:'w'})),...F.t.map(f=>({...f,c:'t'}))];
+  const r=await Promise.allSettled(all.map(f=>fetchFeed(f,f.c)));
+  A=r.filter(x=>x.status==='fulfilled').flatMap(x=>x.value).sort((a,b)=>b.p-a.p);
+  const seen=new Set();
+  A=A.filter(a=>{const k=a.t.toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,40);if(seen.has(k))return false;seen.add(k);return true;});
+  renderFeed();
+  btn.classList.remove('loading');
+  document.getElementById('ts').textContent=new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+}
+
+loadAll();
+setInterval(loadAll,5*60*1000);
+</script>
+</body>
+</html>

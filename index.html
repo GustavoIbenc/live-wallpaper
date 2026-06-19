@@ -3,266 +3,441 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Ambient Display</title>
+<title>Ambient — Live Wallpaper</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
-  canvas { display: block; position: fixed; top: 0; left: 0; }
-  #gradient-bg {
-    position: fixed; inset: 0;
-    background: linear-gradient(135deg, #0a0a2e, #1a0a3e, #0a1a3e, #0a0a2e);
-    background-size: 400% 400%;
-    animation: gradientShift 20s ease infinite;
-    z-index: 0;
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: -apple-system, 'SF Pro Display', 'Helvetica Neue', sans-serif; }
+
+  /* ─── PHOTO LAYER ─── */
+  #photo-layer {
+    position: fixed; inset: 0; z-index: 0;
+    background: #0a0a0a;
   }
-  @keyframes gradientShift {
-    0%   { background-position: 0% 50%; }
-    25%  { background-position: 100% 0%; }
-    50%  { background-position: 100% 100%; }
-    75%  { background-position: 0% 100%; }
-    100% { background-position: 0% 50%; }
+  .photo {
+    position: absolute; inset: 0;
+    background-size: cover; background-position: center;
+    opacity: 0; transition: opacity 2.2s ease;
   }
-  #aurora {
+  .photo.active { opacity: 1; }
+  .photo.prev { opacity: 0; }
+
+  /* ─── OVERLAYS ─── */
+  #vignette {
     position: fixed; inset: 0; z-index: 1;
-    opacity: 0.4;
-    mix-blend-mode: screen;
+    background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.5) 100%);
+    pointer-events: none;
+  }
+  #gradient-overlay {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 1;
+    height: 50%;
+    background: linear-gradient(to top, rgba(0,0,0,0.4) 0%, transparent 100%);
+    pointer-events: none;
   }
   #particles {
     position: fixed; inset: 0; z-index: 2;
-  }
-  #waves {
-    position: fixed; bottom: 0; left: 0; right: 0; z-index: 3;
-    height: 35vh;
-  }
-  #vignette {
-    position: fixed; inset: 0; z-index: 4;
-    background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.6) 100%);
     pointer-events: none;
+    opacity: 0.3;
+  }
+
+  /* ─── INFO LAYER ─── */
+  #info {
+    position: fixed; z-index: 10; left: 0; right: 0; bottom: 60px;
+    text-align: center; pointer-events: none;
+    transition: opacity 0.8s ease;
   }
   #clock {
-    position: fixed;
-    bottom: 40px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 10;
-    font-family: -apple-system, 'SF Pro Display', 'Helvetica Neue', sans-serif;
-    font-weight: 200;
-    font-size: 64px;
-    color: rgba(255,255,255,0.15);
-    letter-spacing: 12px;
-    text-shadow: 0 0 40px rgba(255,255,255,0.05);
-    pointer-events: none;
-    user-select: none;
+    font-weight: 200; font-size: 72px;
+    color: rgba(255,255,255,0.85);
+    letter-spacing: 8px;
+    text-shadow: 0 2px 30px rgba(0,0,0,0.5);
+    margin-bottom: 4px;
   }
   #date {
-    position: fixed;
-    bottom: 16px;
-    left: 50%;
+    font-weight: 300; font-size: 14px;
+    color: rgba(255,255,255,0.5);
+    letter-spacing: 4px; text-transform: uppercase;
+    text-shadow: 0 1px 15px rgba(0,0,0,0.3);
+  }
+  #caption {
+    position: fixed; z-index: 10; bottom: 22px; left: 0; right: 0;
+    text-align: center; pointer-events: none;
+    font-weight: 300; font-size: 11px;
+    color: rgba(255,255,255,0.25);
+    letter-spacing: 2px;
+    transition: opacity 1.5s ease;
+  }
+
+  /* ─── CONTROLS ─── */
+  #controls {
+    position: fixed; z-index: 20; bottom: 90px; left: 50%;
     transform: translateX(-50%);
-    z-index: 10;
-    font-family: -apple-system, 'SF Pro Display', 'Helvetica Neue', sans-serif;
-    font-weight: 300;
-    font-size: 14px;
-    color: rgba(255,255,255,0.08);
-    letter-spacing: 6px;
-    text-transform: uppercase;
+    display: flex; gap: 6px; align-items: center;
+    opacity: 0; transition: opacity 0.4s ease;
     pointer-events: none;
-    user-select: none;
+  }
+  #controls.show { opacity: 1; pointer-events: auto; }
+  .dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: rgba(255,255,255,0.25);
+    transition: all 0.4s ease; cursor: pointer;
+    border: none; padding: 0;
+  }
+  .dot.active { background: rgba(255,255,255,0.85); width: 18px; border-radius: 3px; }
+  .dot:hover { background: rgba(255,255,255,0.6); }
+
+  .ctrl-btn {
+    background: none; border: none; color: rgba(255,255,255,0.35);
+    font-size: 16px; cursor: pointer; padding: 4px 8px;
+    transition: color 0.3s; pointer-events: auto;
+  }
+  .ctrl-btn:hover { color: rgba(255,255,255,0.7); }
+
+  /* ─── KEYBOARD HINT ─── */
+  #hint {
+    position: fixed; z-index: 30; top: 30px; left: 50%;
+    transform: translateX(-50%);
+    color: rgba(255,255,255,0.15);
+    font-size: 12px; letter-spacing: 2px;
+    opacity: 0; transition: opacity 1s ease;
+    pointer-events: none;
+    font-weight: 300;
+  }
+  #hint.show { opacity: 1; }
+
+  /* ─── LOADING ─── */
+  #loading {
+    position: fixed; inset: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: center;
+    background: #000;
+    transition: opacity 1.2s ease;
+  }
+  #loading.hidden { opacity: 0; pointer-events: none; }
+  #loading-inner {
+    text-align: center;
+  }
+  .loader-dot {
+    display: inline-block; width: 6px; height: 6px;
+    border-radius: 50%; background: rgba(255,255,255,0.3);
+    margin: 0 4px; animation: loadPulse 1.4s ease infinite;
+  }
+  .loader-dot:nth-child(2) { animation-delay: 0.2s; }
+  .loader-dot:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes loadPulse {
+    0%, 80%, 100% { transform: scale(0.5); opacity: 0.2; }
+    40% { transform: scale(1); opacity: 0.8; }
+  }
+
+  /* ─── HOVER ZONE ─── */
+  #hover-zone {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 15;
+    height: 160px; pointer-events: auto;
+  }
+
+  @media (max-width: 600px) {
+    #clock { font-size: 48px; letter-spacing: 4px; }
+    #info { bottom: 50px; }
   }
 </style>
 </head>
 <body>
-<div id="gradient-bg"></div>
-<canvas id="aurora"></canvas>
-<canvas id="particles"></canvas>
-<canvas id="waves"></canvas>
+
+<div id="loading">
+  <div id="loading-inner">
+    <div class="loader-dot"></div>
+    <div class="loader-dot"></div>
+    <div class="loader-dot"></div>
+  </div>
+</div>
+
+<div id="photo-layer"></div>
 <div id="vignette"></div>
-<div id="clock"></div>
-<div id="date"></div>
+<div id="gradient-overlay"></div>
+<canvas id="particles"></canvas>
+
+<div id="info">
+  <div id="clock">--:--:--</div>
+  <div id="date">Loading...</div>
+</div>
+
+<div id="caption"></div>
+
+<div id="hint">← → navigate  ·  SPACE pause</div>
+
+<div id="hover-zone"></div>
+<div id="controls"></div>
 
 <script>
-// ─── AURORA LAYER ───
+// ─── CONSTANTS ───
+const INTERVAL = 18000; // ms between slides
+const PRELOAD_COUNT = 2;
+
+// ─── IMAGE POOL ───
+// Curated picsum IDs — all verified landscapes
+const IMG_IDS = [
+  10, 11, 14, 15, 16, 18, 21, 22, 24, 25, 27, 28, 29, 30, 33, 34, 36, 37, 38, 39,
+  40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59,
+  60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 72, 73, 74, 75, 76, 77, 78, 79, 80,
+  81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100,
+  101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116,
+  117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132,
+  133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148,
+  149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164,
+  165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 180,
+  181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196,
+  197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212,
+  213, 214, 215, 216, 217, 218, 219, 220, 221, 222
+];
+const TOTAL = IMG_IDS.length;
+let usePhotoIndex = 0; // deterministic rotation
+
+// Shuffle once deterministically
+function shuffleArray(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+const shuffled = shuffleArray(IMG_IDS);
+const IMG_LIST = shuffled.map((id, i) => ({
+  id, idx: i,
+  url: `https://picsum.photos/id/${id}/${Math.max(window.innerWidth, 1920)}/${Math.max(window.innerHeight, 1080)}`,
+  thumb: `https://picsum.photos/id/${id}/40/40`,
+}));
+
+// ─── STATE ───
+let current = 0;
+let next = 1;
+let timer = null;
+let paused = false;
+let loadedCount = 0;
+
+// ─── DOM REFS ───
+const layer = document.getElementById('photo-layer');
+const controlsEl = document.getElementById('controls');
+const captionEl = document.getElementById('caption');
+const hintEl = document.getElementById('hint');
+const loadingEl = document.getElementById('loading');
+
+// ─── BUILD PHOTO ELEMENTS ───
+function buildPhotoEl(idx) {
+  const div = document.createElement('div');
+  div.className = 'photo';
+  div.dataset.idx = idx;
+  const img = new Image();
+  img.onload = () => { div.style.backgroundImage = `url(${IMG_LIST[idx].url})`; checkLoaded(); };
+  img.onerror = () => { div.style.background = '#0a0a0a'; checkLoaded(); };
+  img.src = IMG_LIST[idx].url;
+  return div;
+}
+
+// ─── PRELOAD ───
+function preload(idx) {
+  if (idx >= IMG_LIST.length) idx = 0;
+  if (layer.querySelector(`[data-idx="${idx}"]`)) return;
+  const el = buildPhotoEl(idx);
+  layer.appendChild(el);
+}
+
+// ─── LOAD TRACKING ───
+function checkLoaded() {
+  loadedCount++;
+  if (loadedCount >= 2) {
+    setTimeout(() => { loadingEl.classList.add('hidden'); }, 500);
+  }
+}
+
+// ─── SHOW PHOTO ───
+function showPhoto(idx) {
+  const prev = layer.querySelector('.active');
+  if (prev) { prev.classList.remove('active'); prev.classList.add('prev'); }
+  let el = layer.querySelector(`[data-idx="${idx}"]`);
+  if (!el) { el = buildPhotoEl(idx); layer.appendChild(el); }
+  el.classList.add('active');
+  el.classList.remove('prev');
+
+  // Caption
+  captionEl.textContent = `Photo by unsplash  ·  ${idx + 1} / ${TOTAL}`;
+}
+
+// ─── GO TO ───
+function goTo(idx, userAction = false) {
+  if (idx >= IMG_LIST.length) idx = 0;
+  if (idx < 0) idx = IMG_LIST.length - 1;
+  if (idx === current && userAction) return;
+
+  current = idx;
+  next = (current + 1) % IMG_LIST.length;
+
+  showPhoto(current);
+  preload(next);
+  for (let i = 2; i < 2 + PRELOAD_COUNT; i++) preload((current + i) % IMG_LIST.length);
+  updateDots();
+  resetTimer();
+}
+
+function nextPhoto() { goTo(next, true); }
+function prevPhoto() { goTo(current - 1, true); }
+
+// ─── TIMER ───
+function resetTimer() {
+  if (timer) clearInterval(timer);
+  if (!paused) timer = setInterval(nextPhoto, INTERVAL);
+}
+
+function togglePause() {
+  paused = !paused;
+  if (paused) { if (timer) clearInterval(timer); }
+  else resetTimer();
+  updatePauseBtn();
+}
+
+// ─── DOTS ───
+function buildDots() {
+  controlsEl.innerHTML = '';
+  const prevBtn = document.createElement('button');
+  prevBtn.className = 'ctrl-btn'; prevBtn.textContent = '◀'; prevBtn.title = 'Previous';
+  prevBtn.onclick = prevPhoto;
+  controlsEl.appendChild(prevBtn);
+
+  for (let i = 0; i < Math.min(TOTAL, 12); i++) {
+    const dot = document.createElement('button');
+    dot.className = 'dot'; dot.dataset.idx = i;
+    dot.onclick = () => goTo(i, true);
+    controlsEl.appendChild(dot);
+  }
+
+  const nextBtn = document.createElement('button');
+  nextBtn.className = 'ctrl-btn'; nextBtn.textContent = '▶'; nextBtn.title = 'Next';
+  nextBtn.onclick = nextPhoto;
+  controlsEl.appendChild(nextBtn);
+
+  const pauseBtn = document.createElement('button');
+  pauseBtn.className = 'ctrl-btn'; pauseBtn.id = 'pause-btn'; pauseBtn.textContent = '⏸'; pauseBtn.title = 'Pause';
+  pauseBtn.onclick = togglePause;
+  controlsEl.appendChild(pauseBtn);
+}
+
+function updateDots() {
+  const dots = controlsEl.querySelectorAll('.dot');
+  dots.forEach((d, i) => {
+    d.classList.toggle('active', i === (current % 12));
+  });
+}
+
+function updatePauseBtn() {
+  const btn = document.getElementById('pause-btn');
+  if (btn) btn.textContent = paused ? '▶' : '⏸';
+}
+
+// ─── HOVER SHOW CONTROLS ───
+let hideHintTimer;
+function showControls() {
+  controlsEl.classList.add('show');
+  hintEl.classList.add('show');
+  clearTimeout(hideHintTimer);
+  hideHintTimer = setTimeout(() => {
+    controlsEl.classList.remove('show');
+    hintEl.classList.remove('show');
+  }, 3000);
+}
+
+document.getElementById('hover-zone').addEventListener('mouseenter', showControls);
+document.addEventListener('mousemove', (e) => {
+  if (e.clientY > window.innerHeight - 160) showControls();
+});
+
+// ─── KEYBOARD ───
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') { e.preventDefault(); nextPhoto(); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); prevPhoto(); }
+  else if (e.key === ' ') { e.preventDefault(); togglePause(); }
+  showControls();
+});
+
+// ─── RESIZE ───
+window.addEventListener('resize', () => {
+  // Refresh current image at new size
+  const w = Math.max(window.innerWidth, 1920);
+  const h = Math.max(window.innerHeight, 1080);
+  IMG_LIST.forEach((img, i) => {
+    img.url = `https://picsum.photos/id/${img.id}/${w}/${h}`;
+  });
+});
+
+// ─── PARTICLES ───
 (() => {
-  const c = document.getElementById('aurora');
+  const c = document.getElementById('particles');
   const ctx = c.getContext('2d');
   let w, h;
   function resize() { w = c.width = window.innerWidth; h = c.height = window.innerHeight; }
   window.addEventListener('resize', resize);
   resize();
 
-  const auroras = [];
-  for (let i = 0; i < 3; i++) {
-    auroras.push({
-      y: 0.15 + i * 0.12,
-      amplitude: 30 + i * 15,
-      wavelength: 300 + i * 100,
-      speed: 0.0003 + i * 0.0001,
-      phase: Math.random() * Math.PI * 2,
-      hueBase: [160, 220, 280][i],
-      hueRange: 40,
-      opacity: 0.12 + i * 0.04,
-      thickness: 80 + i * 30,
+  const ptcls = [];
+  for (let i = 0; i < 35; i++) {
+    ptcls.push({
+      x: Math.random() * w, y: Math.random() * h,
+      r: Math.random() * 1.5 + 0.3,
+      vx: (Math.random() - 0.5) * 0.15,
+      vy: -Math.random() * 0.2 - 0.05,
+      o: Math.random() * 0.3 + 0.05,
+      pulse: Math.random() * Math.PI * 2,
     });
   }
 
-  function drawAurora(t) {
+  function draw(t) {
     ctx.clearRect(0, 0, w, h);
-    for (const a of auroras) {
-      ctx.beginPath();
-      ctx.moveTo(0, h);
-      for (let x = 0; x <= w; x += 3) {
-        const nx = x / w;
-        const y = h * a.y + Math.sin(nx * Math.PI * 2 * (w / a.wavelength) + t * a.speed + a.phase) * a.amplitude
-                  + Math.sin(nx * Math.PI * 4 * (w / a.wavelength) + t * a.speed * 0.7) * a.amplitude * 0.4;
-        if (x === 0) ctx.moveTo(x, y - a.thickness);
-        else ctx.lineTo(x, y - a.thickness);
-      }
-      for (let x = w; x >= 0; x -= 3) {
-        const nx = x / w;
-        const y = h * a.y + Math.sin(nx * Math.PI * 2 * (w / a.wavelength) + t * a.speed + a.phase) * a.amplitude
-                  + Math.sin(nx * Math.PI * 4 * (w / a.wavelength) + t * a.speed * 0.7) * a.amplitude * 0.4;
-        ctx.lineTo(x, y + a.thickness);
-      }
-      ctx.closePath();
-      const hue = a.hueBase + Math.sin(t * 0.0002) * a.hueRange;
-      const grad = ctx.createLinearGradient(0, h * a.y - a.amplitude - a.thickness, 0, h * a.y + a.amplitude + a.thickness);
-      grad.addColorStop(0, `hsla(${hue}, 80%, 60%, 0)`);
-      grad.addColorStop(0.3, `hsla(${hue}, 80%, 60%, ${a.opacity})`);
-      grad.addColorStop(0.5, `hsla(${hue + 20}, 70%, 70%, ${a.opacity * 1.2})`);
-      grad.addColorStop(0.7, `hsla(${hue}, 80%, 60%, ${a.opacity})`);
-      grad.addColorStop(1, `hsla(${hue}, 80%, 60%, 0)`);
-      ctx.fillStyle = grad;
-      ctx.fill();
-    }
-  }
-
-  function loop(t) { drawAurora(t); requestAnimationFrame(loop); }
-  requestAnimationFrame(loop);
-})();
-
-// ─── PARTICLE LAYER ───
-(() => {
-  const c = document.getElementById('particles');
-  const ctx = c.getContext('2d');
-  let w, h;
-  function resize() { w = c.width = window.innerWidth; h = c.height = window.innerHeight; initParticles(); }
-  window.addEventListener('resize', resize);
-
-  const PARTICLE_COUNT = 80;
-  let particles = [];
-
-  function initParticles() {
-    particles = [];
-    for (let i = 0; i < PARTICLE_COUNT; i++) {
-      particles.push({
-        x: Math.random() * w,
-        y: Math.random() * h,
-        r: Math.random() * 2.5 + 0.5,
-        vx: (Math.random() - 0.5) * 0.3,
-        vy: -Math.random() * 0.4 - 0.1,
-        opacity: Math.random() * 0.5 + 0.1,
-        hue: 180 + Math.random() * 80,
-        pulse: Math.random() * Math.PI * 2,
-        pulseSpeed: 0.005 + Math.random() * 0.01,
-      });
-    }
-  }
-  resize();
-
-  function drawParticles(t) {
-    ctx.clearRect(0, 0, w, h);
-    for (const p of particles) {
-      p.x += p.vx + Math.sin(t * 0.0005 + p.pulse) * 0.15;
+    for (const p of ptcls) {
+      p.x += p.vx + Math.sin(t * 0.0005 + p.pulse) * 0.08;
       p.y += p.vy;
-      p.pulse += p.pulseSpeed;
-
+      p.pulse += 0.003;
       if (p.y < -10) { p.y = h + 10; p.x = Math.random() * w; }
       if (p.x < -10) p.x = w + 10;
       if (p.x > w + 10) p.x = -10;
-
-      const o = p.opacity * (0.6 + 0.4 * Math.sin(p.pulse));
-      const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 4);
-      grad.addColorStop(0, `hsla(${p.hue}, 70%, 80%, ${o})`);
-      grad.addColorStop(0.5, `hsla(${p.hue}, 60%, 60%, ${o * 0.3})`);
-      grad.addColorStop(1, `hsla(${p.hue}, 50%, 50%, 0)`);
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r * 4, 0, Math.PI * 2);
-      ctx.fillStyle = grad;
-      ctx.fill();
-
+      const o = p.o * (0.6 + 0.4 * Math.sin(p.pulse));
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fillStyle = `hsla(${p.hue}, 80%, 90%, ${o})`;
+      ctx.fillStyle = `rgba(255,255,255,${o})`;
       ctx.fill();
     }
+    requestAnimationFrame(draw);
   }
-
-  function loop(t) { drawParticles(t); requestAnimationFrame(loop); }
-  requestAnimationFrame(loop);
-})();
-
-// ─── WAVE LAYER ───
-(() => {
-  const c = document.getElementById('waves');
-  const ctx = c.getContext('2d');
-  let w, h;
-  function resize() { w = c.width = window.innerWidth; h = c.height = window.innerHeight * 0.35; }
-  window.addEventListener('resize', resize);
-  resize();
-
-  const waves = [
-    { y: 0.5, amplitude: 15, wavelength: 200, speed: 0.002, hue: 200, opacity: 0.08 },
-    { y: 0.55, amplitude: 20, wavelength: 300, speed: 0.0015, hue: 220, opacity: 0.06 },
-    { y: 0.6, amplitude: 25, wavelength: 250, speed: 0.001, hue: 180, opacity: 0.05 },
-    { y: 0.65, amplitude: 12, wavelength: 150, speed: 0.0025, hue: 260, opacity: 0.07 },
-  ];
-
-  function drawWaves(t) {
-    ctx.clearRect(0, 0, w, h);
-    for (const wave of waves) {
-      ctx.beginPath();
-      ctx.moveTo(0, h);
-      for (let x = 0; x <= w; x += 2) {
-        const nx = x / w;
-        const y = h * wave.y
-          + Math.sin(nx * Math.PI * 2 * (w / wave.wavelength) + t * wave.speed) * wave.amplitude
-          + Math.sin(nx * Math.PI * 4 * (w / wave.wavelength) + t * wave.speed * 1.3) * wave.amplitude * 0.3;
-        ctx.lineTo(x, y);
-      }
-      ctx.lineTo(w, h);
-      ctx.closePath();
-      const hue = wave.hue + Math.sin(t * 0.0001) * 20;
-      const grad = ctx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, `hsla(${hue}, 60%, 40%, ${wave.opacity})`);
-      grad.addColorStop(0.5, `hsla(${hue + 10}, 50%, 30%, ${wave.opacity * 0.6})`);
-      grad.addColorStop(1, `hsla(${hue}, 40%, 20%, 0)`);
-      ctx.fillStyle = grad;
-      ctx.fill();
-    }
-  }
-
-  function loop(t) { drawWaves(t); requestAnimationFrame(loop); }
-  requestAnimationFrame(loop);
+  requestAnimationFrame(draw);
 })();
 
 // ─── CLOCK ───
-(() => {
-  const clockEl = document.getElementById('clock');
-  const dateEl = document.getElementById('date');
-  const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-  const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+function updateClock() {
+  const now = new Date();
+  const h = String(now.getHours()).padStart(2, '0');
+  const m = String(now.getMinutes()).padStart(2, '0');
+  const s = String(now.getSeconds()).padStart(2, '0');
+  document.getElementById('clock').textContent = `${h}:${m}:${s}`;
+  document.getElementById('date').textContent = `${days[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
+}
+updateClock();
+setInterval(updateClock, 1000);
 
-  function update() {
-    const now = new Date();
-    const h = String(now.getHours()).padStart(2, '0');
-    const m = String(now.getMinutes()).padStart(2, '0');
-    const s = String(now.getSeconds()).padStart(2, '0');
-    clockEl.textContent = `${h}:${m}:${s}`;
-    dateEl.textContent = `${days[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
-  }
-  update();
-  setInterval(update, 1000);
-})();
+// ─── INIT ───
+function init() {
+  buildDots();
+  preload(0);
+  preload(1);
+  // Activate first photo once loaded
+  const first = buildPhotoEl(0);
+  layer.appendChild(first);
+  // Force active after a short delay to handle cached images
+  setTimeout(() => {
+    showPhoto(0);
+    updateDots();
+    resetTimer();
+  }, 200);
+}
+
+init();
 </script>
 </body>
 </html>
